@@ -15,7 +15,7 @@ python -m pip install -r requirements.txt
 python online.py --experiment baselines --episodes 8 --eval-episodes 2 --seeds 42 43
 ```
 
-上述命令对四种基线各运行两个种子，无需密钥。训练回合数是每个任务的预算，每回合最多 50 步。学习算法积累 256 条联合样本后，每 5 步更新一次。尚未更新的任务记为 `warmup`，不计入评估。8 回合仅用于验证流程。
+上面的命令用种子 42 和 43 分别运行四种基线，每组运行 8 回合，每回合最多 50 步。学习算法积累 256 条联合样本后，每 5 步更新一次网络。训练结束时仍处于预热阶段的任务标记为 `warmup`。
 
 ## 论文实验索引
 
@@ -27,7 +27,7 @@ python online.py --experiment baselines --episodes 8 --eval-episodes 2 --seeds 4
 | 图 7 | `fig7` | 四种学习方法，无人机数从 2 到 6 |
 | 图 8 | `fig8` | 四种学习方法，干扰机数从 1 到 5 |
 | 图 9 | `fig9` | 按 ε = 0.2 训练 Full，同组权重评估 ε 从 0 到 0.30，间隔 0.05 |
-| 图 10 | `fig10` | Full 在第一个种子的首个评估回合中的实际四机轨迹 |
+| 图 10 | `fig10` | Full 的四机飞行轨迹，取第一个种子的首个评估回合 |
 | 表 III | `table3` | Full、No-UE、No-Rule |
 | 表 IV | `table4` | GLM-4.5-Air、DeepSeek-Chat、GPT-4o-mini、几何规则 |
 | 全部 | `all` | 相同配置、方法和种子的训练只执行一次。表 III 的 Full 与表 IV 的 GLM 共享结果 |
@@ -65,9 +65,9 @@ python online.py --experiment table4 --live --episodes 12 --eval-episodes 2 --se
 python online.py --experiment fig5 --live --episodes 30000 --seeds 42 43 44 45 46 --eval-episodes 20 --max-requests 1000
 ```
 
-`--max-requests` 是整条命令共享的硬上限。缺少密钥、服务异常、响应无效或预算耗尽时，相应任务会跳过或停止，其他可运行任务继续。检查 `jobs.csv` 中的状态及原因。程序不会填补缺失数值或自动切换模型。
+`--max-requests` 限制整条命令的请求总数。缺少密钥、接口异常、响应无效或达到上限时，程序会跳过或中止相关任务，继续运行其他任务。任务状态和原因见 `jobs.csv`。
 
-[DeepSeek 更新日志](https://api-docs.deepseek.com/updates/) 公告旧名称 `deepseek-chat` 于 2026 年 7 月 24 日停用。[OpenAI 停用公告](https://developers.openai.com/api/docs/deprecations) 列出了 `gpt-4o-mini` 的退役计划。程序保留论文模型名。若显式传入 `--deepseek-model` 指定其他可用模型，表 IV 记录传入的实际名称，该行只作替代实验。实际可用性须按服务账号确认。
+模型可用性见 [DeepSeek 更新日志](https://api-docs.deepseek.com/updates/) 和 [OpenAI 停用公告](https://developers.openai.com/api/docs/deprecations)。如需替换已停用的 `deepseek-chat`，可通过 `--deepseek-model` 指定模型，表 IV 会记录所用模型的名称。
 
 ## 对比与消融定义
 
@@ -78,7 +78,7 @@ python online.py --experiment fig5 --live --episodes 30000 --seeds 42 43 44 45 4
 
 ## 输出、评估和重绘
 
-每次运行在 `outputs/` 下创建独立目录。命令行会打印运行目录和权重文件路径。下例使用已有文件，不重新训练。
+每次运行的结果保存在 `outputs/` 下的独立目录中。将下列示例路径替换为终端打印的权重文件或运行目录路径。
 
 ```bash
 python online.py --evaluate /path/to/actors.pt --episodes 20 --seed 42
@@ -88,5 +88,6 @@ python online.py --report /path/to/run_directory
 
 - `settings.json`、`jobs.csv` 记录运行参数、任务状态和缺失原因。每个任务保存 `run.json`、逐回合指标、训练奖励数组及首条评估轨迹。有参数更新时保存 `actors.pt`，仅供评估。
 - `seed_means.csv` 先对每个种子的评估回合求平均，`summary.csv` 和各图表 CSV 再对种子等权汇总，报告样本标准差。单种子标准差留空。图 6–8 的误差带需要至少两个种子。
-- 图 5 使用逐回合四机奖励之和，对多个种子求均值后绘制滑动平均。完整训练窗口为 100 回合，短测不超过回合数的五分之一，最小为 1。所有方法使用原始奖励，未添加偏移。曲线数据见 `fig5_curves.csv`。
-- 图 9 沿用存档实验的 30 步评估上限，默认每种子 20 回合。相对变化按与零误差均值之差除以该均值的绝对值计算。图 10 使用实际评估位置，不读取手工坐标。
+- 图 5 先将每回合四架无人机的奖励相加，再对各个种子取平均，最后计算滑动平均。窗口长度为 `max(1, min(100, 总回合数 // 5))`。曲线数据见 `fig5_curves.csv`。
+- 图 9 默认每个种子评估 20 回合，每回合最多 30 步。各指标相对变化率为 `(当前均值 − 零误差均值) / |零误差均值| × 100%`。
+- 图 10 从 `trajectory.npz` 读取各时隙的无人机位置，绘制四条飞行轨迹。
